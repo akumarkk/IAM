@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Keycloak SSO &amp; Single Logout Demo</title>
+  <script src="https://cdn.jsdelivr.net/npm/keycloak-js@26/lib/keycloak.min.js"></script>
+  <style>
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      max-width: 680px;
+      margin: 3rem auto;
+      padding: 0 1.5rem;
+      line-height: 1.5;
+      color: #1f2937;
+    }
+    .card {
+      border: 1px solid #d1d5db;
+      border-radius: 8px;
+      padding: 1.5rem;
+      background: #f9fafb;
+    }
+    .actions {
+      display: flex;
+      gap: 0.75rem;
+      margin-top: 1.25rem;
+    }
+    button {
+      padding: 0.55rem 1rem;
+      border-radius: 6px;
+      border: 1px solid #2563eb;
+      background: #2563eb;
+      color: #fff;
+      font-size: 0.95rem;
+      cursor: pointer;
+    }
+    button.secondary {
+      background: #fff;
+      color: #1f2937;
+      border-color: #9ca3af;
+    }
+    button:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+    pre {
+      background: #111827;
+      color: #e5e7eb;
+      padding: 1rem;
+      border-radius: 6px;
+      overflow-x: auto;
+      font-size: 0.85rem;
+    }
+  </style>
+</head>
+<body>
+  <h1 id="app-heading">Keycloak SSO Demo</h1>
+  <div class="card">
+    <p><strong>Client ID:</strong> <span id="client-id">-</span></p>
+    <p><strong>Session Status:</strong> <span id="status">Checking SSO...</span></p>
+    <p><strong>Username:</strong> <span id="username">-</span></p>
+    <p><strong>Realm Roles:</strong> <span id="realm-roles">-</span></p>
+    <p><strong>Client Roles:</strong> <span id="client-roles">-</span></p>
+
+    <div class="actions">
+      <button id="login-btn" onclick="kc.login()">Log In</button>
+      <button id="logout-btn" class="secondary" onclick="kc.logout({ redirectUri: window.location.origin })">Single Logout</button>
+      <button id="refresh-btn" class="secondary" onclick="refreshToken()">Refresh Token</button>
+    </div>
+  </div>
+
+  <h3>Decoded Access Token Claims</h3>
+  <pre id="token-claims">{}</pre>
+
+  <script>
+    const port = window.location.port || '3001';
+    const clientId = port === '3002' ? 'demo-app-2' : 'demo-app';
+
+    document.getElementById('app-heading').textContent = `Keycloak SSO Demo (Port ${port})`;
+    document.getElementById('client-id').textContent = clientId;
+
+    const kc = new Keycloak({
+      url: 'http://localhost:8080',
+      realm: 'demo-realm',
+      clientId: clientId
+    });
+
+    function renderAuthState(authenticated) {
+      const statusEl = document.getElementById('status');
+      const usernameEl = document.getElementById('username');
+      const realmRolesEl = document.getElementById('realm-roles');
+      const clientRolesEl = document.getElementById('client-roles');
+      const claimsEl = document.getElementById('token-claims');
+      const loginBtn = document.getElementById('login-btn');
+      const logoutBtn = document.getElementById('logout-btn');
+      const refreshBtn = document.getElementById('refresh-btn');
+
+      if (!authenticated || !kc.tokenParsed) {
+        statusEl.textContent = 'Logged Out';
+        usernameEl.textContent = '-';
+        realmRolesEl.textContent = '-';
+        clientRolesEl.textContent = '-';
+        claimsEl.textContent = '{}';
+        loginBtn.disabled = false;
+        logoutBtn.disabled = true;
+        refreshBtn.disabled = true;
+        return;
+      }
+
+      const parsed = kc.tokenParsed;
+      const realmRoles = parsed.realm_access?.roles || [];
+      const clientRoles = parsed.resource_access?.[clientId]?.roles || [];
+
+      statusEl.textContent = 'Authenticated via SSO';
+      usernameEl.textContent = parsed.preferred_username || parsed.sub || 'unknown';
+      realmRolesEl.textContent = realmRoles.length ? realmRoles.join(', ') : 'none';
+      clientRolesEl.textContent = clientRoles.length ? clientRoles.join(', ') : 'none';
+      claimsEl.textContent = JSON.stringify(parsed, null, 2);
+
+      loginBtn.disabled = true;
+      logoutBtn.disabled = false;
+      refreshBtn.disabled = false;
+    }
+
+    async function refreshToken() {
+      try {
+        await kc.updateToken(30);
+        renderAuthState(true);
+      } catch (err) {
+        renderAuthState(false);
+      }
+    }
+
+    kc.init({
+      onLoad: 'check-sso',
+      checkLoginIframe: true,
+      pkceMethod: 'S256'
+    }).then((authenticated) => {
+      renderAuthState(authenticated);
+    }).catch((err) => {
+      document.getElementById('status').textContent = `Init error: ${err.message || err}`;
+    });
+
+    // React if another tab logs out via Keycloak's SSO session iframe
+    kc.onAuthLogout = () => renderAuthState(false);
+  </script>
+</body>
+</html>
