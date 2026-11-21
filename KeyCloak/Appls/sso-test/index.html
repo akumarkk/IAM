@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Keycloak SSO &amp; Single Logout Demo</title>
-  <script src="https://cdn.jsdelivr.net/npm/keycloak-js@26/lib/keycloak.min.js"></script>
+  <!-- <script src="https://cdn.jsdelivr.net/npm/keycloak-js@26/lib/keycloak.min.js"></script> -->
   <style>
     body {
       font-family: system-ui, -apple-system, sans-serif;
@@ -63,16 +63,18 @@
     <p><strong>Client Roles:</strong> <span id="client-roles">-</span></p>
 
     <div class="actions">
-      <button id="login-btn" onclick="kc.login()">Log In</button>
-      <button id="logout-btn" class="secondary" onclick="kc.logout({ redirectUri: window.location.origin })">Single Logout</button>
-      <button id="refresh-btn" class="secondary" onclick="refreshToken()">Refresh Token</button>
+      <button id="login-btn">Log In</button>
+      <button id="logout-btn" class="secondary" >Single Logout</button>
+      <button id="refresh-btn" class="secondary" >Refresh Token</button>
     </div>
   </div>
 
   <h3>Decoded Access Token Claims</h3>
   <pre id="token-claims">{}</pre>
 
-  <script>
+  <script type="module">
+      import Keycloak from 'https://cdn.jsdelivr.net/npm/keycloak-js@26/lib/keycloak.js';
+
     const port = window.location.port || '3001';
     const clientId = port === '3002' ? 'demo-app-2' : 'demo-app';
 
@@ -84,6 +86,13 @@
       realm: 'demo-realm',
       clientId: clientId
     });
+
+    document.getElementById('login-btn').addEventListener('click', () => kc.login());
+  document.getElementById('logout-btn').addEventListener('click', () =>
+    kc.logout({ redirectUri: window.location.origin })
+  );
+  document.getElementById('refresh-btn').addEventListener('click', refreshToken);
+
 
     function renderAuthState(authenticated) {
       const statusEl = document.getElementById('status');
