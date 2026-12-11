@@ -5,9 +5,6 @@
     "environment": {
       "value": "test"
     },
-    "keyVaultName": {
-      "value": "kv-keycloak-test"
-    },
     "softDeleteRetentionInDays": {
       "value": 7
     },

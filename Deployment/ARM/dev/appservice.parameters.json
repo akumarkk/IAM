@@ -30,14 +30,8 @@
     "imageTag": {
       "value": "latest"
     },
-    "keyVaultName": {
-      "value": "kv-keycloak-dev"
-    },
     "keyVaultResourceGroup": {
       "value": "rg-kcappl-dev"
-    },
-    "dbUrl": {
-      "value": "jdbc:postgresql://<pg-server-dev>.postgres.database.azure.com:5432/keycloak?sslmode=require"
     },
     "dbUsername": {
       "value": "pgadmin"

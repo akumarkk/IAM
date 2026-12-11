@@ -5,9 +5,6 @@
     "environment": {
       "value": "dev"
     },
-    "keyVaultName": {
-      "value": "kv-dev-keycloak"
-    },
     "softDeleteRetentionInDays": {
       "value": 7
     },
