@@ -1,0 +1,439 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "metadata": {
+    "description": "Keycloak on Linux App Service (Web App for Containers): user-assigned managed identity with AcrPull and Key Vault Secrets User, plan, web app, Log Analytics, diagnostics."
+  },
+  "parameters": {
+    "environment": {
+      "type": "string",
+      "allowedValues": [
+        "dev",
+        "test",
+        "qa",
+        "prod"
+      ],
+      "metadata": {
+        "description": "Target environment. Used in resource names and tags."
+      }
+    },
+    "appName": {
+      "type": "string",
+      "defaultValue": "keycloak",
+      "minLength": 3,
+      "maxLength": 30,
+      "metadata": {
+        "description": "Workload name used to build resource names."
+      }
+    },
+    "location": {
+      "type": "string",
+      "defaultValue": "[resourceGroup().location]"
+    },
+    "appServicePlanSku": {
+      "type": "object",
+      "defaultValue": {
+        "name": "B1",
+        "tier": "Basic",
+        "capacity": 1
+      },
+      "metadata": {
+        "description": "App Service plan SKU: name, tier, capacity (instance count)."
+      }
+    },
+    "alwaysOn": {
+      "type": "bool",
+      "defaultValue": true
+    },
+    "containerRegistryName": {
+      "type": "string",
+      "metadata": {
+        "description": "Azure Container Registry name (without .azurecr.io)."
+      }
+    },
+    "containerRegistryResourceGroup": {
+      "type": "string",
+      "defaultValue": "[resourceGroup().name]",
+      "metadata": {
+        "description": "Resource group that holds the container registry."
+      }
+    },
+    "imageRepository": {
+      "type": "string",
+      "defaultValue": "keycloak"
+    },
+    "imageTag": {
+      "type": "string",
+      "defaultValue": "latest",
+      "metadata": {
+        "description": "Image tag. The pipeline overrides this with the build id."
+      }
+    },
+    "keyVaultName": {
+      "type": "string",
+      "metadata": {
+        "description": "Key Vault (RBAC permission model) holding the DB and admin passwords."
+      }
+    },
+    "keyVaultResourceGroup": {
+      "type": "string",
+      "defaultValue": "[resourceGroup().name]"
+    },
+    "dbUrl": {
+      "type": "string",
+      "metadata": {
+        "description": "JDBC URL, e.g. jdbc:postgresql://<server>.postgres.database.azure.com:5432/keycloak?sslmode=require"
+      }
+    },
+    "dbUsername": {
+      "type": "string"
+    },
+    "dbPasswordSecretName": {
+      "type": "string",
+      "defaultValue": "kc-db-password"
+    },
+    "kcAdminUsername": {
+      "type": "string",
+      "defaultValue": "admin"
+    },
+    "kcAdminPasswordSecretName": {
+      "type": "string",
+      "defaultValue": "kc-admin-password"
+    },
+    "kcHostname": {
+      "type": "string",
+      "defaultValue": "",
+      "metadata": {
+        "description": "Public URL of Keycloak. Empty uses https://<site>.azurewebsites.net."
+      }
+    },
+    "kcLogLevel": {
+      "type": "string",
+      "defaultValue": "info",
+      "allowedValues": [
+        "debug",
+        "info",
+        "warn",
+        "error"
+      ]
+    },
+    "logRetentionDays": {
+      "type": "int",
+      "defaultValue": 30,
+      "minValue": 30,
+      "maxValue": 730
+    },
+    "tags": {
+      "type": "object",
+      "defaultValue": {}
+    }
+  },
+  "variables": {
+    "planName": "[format('asp-{0}-{1}', parameters('appName'), parameters('environment'))]",
+    "siteName": "[format('app-{0}-{1}', parameters('appName'), parameters('environment'))]",
+    "workspaceName": "[format('log-{0}-{1}', parameters('appName'), parameters('environment'))]",
+    "identityName": "[format('id-{0}-{1}', parameters('appName'), parameters('environment'))]",
+    "identityId": "[resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', variables('identityName'))]",
+    "registryLoginServer": "[format('{0}.azurecr.io', parameters('containerRegistryName'))]",
+    "linuxFxVersion": "[format('DOCKER|{0}/{1}:{2}', variables('registryLoginServer'), parameters('imageRepository'), parameters('imageTag'))]",
+    "kcHostname": "[if(empty(parameters('kcHostname')), format('https://{0}.azurewebsites.net', variables('siteName')), parameters('kcHostname'))]",
+    "kvRefFormat": "@Microsoft.KeyVault(VaultName={0};SecretName={1})",
+    "allTags": "[union(parameters('tags'), createObject('environment', parameters('environment'), 'workload', parameters('appName')))]",
+    "acrPullRoleId": "7f951dda-4ed3-4680-a7ca-43fe172d538d",
+    "kvSecretsUserRoleId": "4633458b-17de-408a-b874-0445c86b69e6"
+  },
+  "resources": [
+    {
+      "type": "Microsoft.ManagedIdentity/userAssignedIdentities",
+      "apiVersion": "2023-01-31",
+      "name": "[variables('identityName')]",
+      "location": "[parameters('location')]",
+      "tags": "[variables('allTags')]"
+    },
+    {
+      "type": "Microsoft.OperationalInsights/workspaces",
+      "apiVersion": "2022-10-01",
+      "name": "[variables('workspaceName')]",
+      "location": "[parameters('location')]",
+      "tags": "[variables('allTags')]",
+      "properties": {
+        "sku": {
+          "name": "PerGB2018"
+        },
+        "retentionInDays": "[parameters('logRetentionDays')]"
+      }
+    },
+    {
+      "type": "Microsoft.Web/serverfarms",
+      "apiVersion": "2023-12-01",
+      "name": "[variables('planName')]",
+      "location": "[parameters('location')]",
+      "tags": "[variables('allTags')]",
+      "kind": "linux",
+      "sku": {
+        "name": "[parameters('appServicePlanSku').name]",
+        "tier": "[parameters('appServicePlanSku').tier]",
+        "capacity": "[parameters('appServicePlanSku').capacity]"
+      },
+      "properties": {
+        "reserved": true
+      }
+    },
+    {
+      "type": "Microsoft.Web/sites",
+      "apiVersion": "2023-12-01",
+      "name": "[variables('siteName')]",
+      "location": "[parameters('location')]",
+      "tags": "[variables('allTags')]",
+      "kind": "app,linux,container",
+      "identity": {
+        "type": "UserAssigned",
+        "userAssignedIdentities": {
+          "[variables('identityId')]": {}
+        }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Web/serverfarms', variables('planName'))]",
+        "[variables('identityId')]",
+        "[resourceId(parameters('containerRegistryResourceGroup'), 'Microsoft.Resources/deployments', format('{0}-acrpull', variables('identityName')))]",
+        "[resourceId(parameters('keyVaultResourceGroup'), 'Microsoft.Resources/deployments', format('{0}-kvsecrets', variables('identityName')))]"
+      ],
+      "properties": {
+        "serverFarmId": "[resourceId('Microsoft.Web/serverfarms', variables('planName'))]",
+        "httpsOnly": true,
+        "clientAffinityEnabled": false,
+        "keyVaultReferenceIdentity": "[variables('identityId')]",
+        "siteConfig": {
+          "linuxFxVersion": "[variables('linuxFxVersion')]",
+          "acrUseManagedIdentityCreds": true,
+          "acrUserManagedIdentityID": "[reference(variables('identityId'), '2023-01-31').clientId]",
+          "alwaysOn": "[parameters('alwaysOn')]",
+          "http20Enabled": true,
+          "minTlsVersion": "1.2",
+          "ftpsState": "Disabled",
+          "healthCheckPath": "/realms/master",
+          "appSettings": [
+            {
+              "name": "WEBSITES_PORT",
+              "value": "8080"
+            },
+            {
+              "name": "AZURE_CLIENT_ID",
+              "value": "[reference(variables('identityId'), '2023-01-31').clientId]"
+            },
+            {
+              "name": "WEBSITES_ENABLE_APP_SERVICE_STORAGE",
+              "value": "false"
+            },
+            {
+              "name": "WEBSITES_CONTAINER_START_TIME_LIMIT",
+              "value": "600"
+            },
+            {
+              "name": "KC_DB_URL",
+              "value": "[parameters('dbUrl')]"
+            },
+            {
+              "name": "KC_DB_USERNAME",
+              "value": "[parameters('dbUsername')]"
+            },
+            {
+              "name": "KC_DB_PASSWORD",
+              "value": "[format(variables('kvRefFormat'), parameters('keyVaultName'), parameters('dbPasswordSecretName'))]"
+            },
+            {
+              "name": "KC_HOSTNAME",
+              "value": "[variables('kcHostname')]"
+            },
+            {
+              "name": "KC_PROXY_HEADERS",
+              "value": "xforwarded"
+            },
+            {
+              "name": "KC_LOG_LEVEL",
+              "value": "[parameters('kcLogLevel')]"
+            },
+            {
+              "name": "KC_BOOTSTRAP_ADMIN_USERNAME",
+              "value": "[parameters('kcAdminUsername')]"
+            },
+            {
+              "name": "KC_BOOTSTRAP_ADMIN_PASSWORD",
+              "value": "[format(variables('kvRefFormat'), parameters('keyVaultName'), parameters('kcAdminPasswordSecretName'))]"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": "Microsoft.Insights/diagnosticSettings",
+      "apiVersion": "2021-05-01-preview",
+      "name": "send-to-log-analytics",
+      "scope": "[format('Microsoft.Web/sites/{0}', variables('siteName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.Web/sites', variables('siteName'))]",
+        "[resourceId('Microsoft.OperationalInsights/workspaces', variables('workspaceName'))]"
+      ],
+      "properties": {
+        "workspaceId": "[resourceId('Microsoft.OperationalInsights/workspaces', variables('workspaceName'))]",
+        "logs": [
+          {
+            "category": "AppServiceHTTPLogs",
+            "enabled": true
+          },
+          {
+            "category": "AppServiceConsoleLogs",
+            "enabled": true
+          },
+          {
+            "category": "AppServiceAppLogs",
+            "enabled": true
+          },
+          {
+            "category": "AppServicePlatformLogs",
+            "enabled": true
+          }
+        ],
+        "metrics": [
+          {
+            "category": "AllMetrics",
+            "enabled": true
+          }
+        ]
+      }
+    },
+    {
+      "type": "Microsoft.Resources/deployments",
+      "apiVersion": "2022-09-01",
+      "name": "[format('{0}-acrpull', variables('identityName'))]",
+      "resourceGroup": "[parameters('containerRegistryResourceGroup')]",
+      "dependsOn": [
+        "[variables('identityId')]"
+      ],
+      "properties": {
+        "mode": "Incremental",
+        "expressionEvaluationOptions": {
+          "scope": "inner"
+        },
+        "parameters": {
+          "registryName": {
+            "value": "[parameters('containerRegistryName')]"
+          },
+          "principalId": {
+            "value": "[reference(variables('identityId'), '2023-01-31').principalId]"
+          },
+          "roleDefinitionId": {
+            "value": "[variables('acrPullRoleId')]"
+          }
+        },
+        "template": {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "contentVersion": "1.0.0.0",
+          "parameters": {
+            "registryName": {
+              "type": "string"
+            },
+            "principalId": {
+              "type": "string"
+            },
+            "roleDefinitionId": {
+              "type": "string"
+            }
+          },
+          "resources": [
+            {
+              "type": "Microsoft.Authorization/roleAssignments",
+              "apiVersion": "2022-04-01",
+              "scope": "[format('Microsoft.ContainerRegistry/registries/{0}', parameters('registryName'))]",
+              "name": "[guid(resourceId('Microsoft.ContainerRegistry/registries', parameters('registryName')), parameters('principalId'), parameters('roleDefinitionId'))]",
+              "properties": {
+                "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', parameters('roleDefinitionId'))]",
+                "principalId": "[parameters('principalId')]",
+                "principalType": "ServicePrincipal"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": "Microsoft.Resources/deployments",
+      "apiVersion": "2022-09-01",
+      "name": "[format('{0}-kvsecrets', variables('identityName'))]",
+      "resourceGroup": "[parameters('keyVaultResourceGroup')]",
+      "dependsOn": [
+        "[variables('identityId')]"
+      ],
+      "properties": {
+        "mode": "Incremental",
+        "expressionEvaluationOptions": {
+          "scope": "inner"
+        },
+        "parameters": {
+          "keyVaultName": {
+            "value": "[parameters('keyVaultName')]"
+          },
+          "principalId": {
+            "value": "[reference(variables('identityId'), '2023-01-31').principalId]"
+          },
+          "roleDefinitionId": {
+            "value": "[variables('kvSecretsUserRoleId')]"
+          }
+        },
+        "template": {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "contentVersion": "1.0.0.0",
+          "parameters": {
+            "keyVaultName": {
+              "type": "string"
+            },
+            "principalId": {
+              "type": "string"
+            },
+            "roleDefinitionId": {
+              "type": "string"
+            }
+          },
+          "resources": [
+            {
+              "type": "Microsoft.Authorization/roleAssignments",
+              "apiVersion": "2022-04-01",
+              "scope": "[format('Microsoft.KeyVault/vaults/{0}', parameters('keyVaultName'))]",
+              "name": "[guid(resourceId('Microsoft.KeyVault/vaults', parameters('keyVaultName')), parameters('principalId'), parameters('roleDefinitionId'))]",
+              "properties": {
+                "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', parameters('roleDefinitionId'))]",
+                "principalId": "[parameters('principalId')]",
+                "principalType": "ServicePrincipal"
+              }
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "outputs": {
+    "siteName": {
+      "type": "string",
+      "value": "[variables('siteName')]"
+    },
+    "defaultHostName": {
+      "type": "string",
+      "value": "[reference(resourceId('Microsoft.Web/sites', variables('siteName')), '2023-12-01').defaultHostName]"
+    },
+    "principalId": {
+      "type": "string",
+      "value": "[reference(variables('identityId'), '2023-01-31').principalId]",
+      "metadata": {
+        "description": "Object id of the user-assigned managed identity."
+      }
+    },
+    "identityClientId": {
+      "type": "string",
+      "value": "[reference(variables('identityId'), '2023-01-31').clientId]"
+    },
+    "identityResourceId": {
+      "type": "string",
+      "value": "[variables('identityId')]"
+    }
+  }
+}

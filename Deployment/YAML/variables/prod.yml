@@ -1,0 +1,5 @@
+variables:
+  azureServiceConnection: sc-azure-keycloak-prod
+  subscriptionId: <prod-subscription-id>
+  resourceGroupName: rg-kcappl-prod
+  location: eastus

@@ -1,0 +1,90 @@
+# Deploys the App Service ARM template for one environment, then smoke-tests it.
+parameters:
+  - name: environment
+    type: string
+    values: [ dev, test, qa, prod ]
+  - name: dependsOn
+    type: string
+
+stages:
+  - stage: Deploy_${{ parameters.environment }}
+    displayName: Deploy ${{ parameters.environment }}
+    dependsOn: ${{ parameters.dependsOn }}
+    # Never deploy from PRs; only main reaches any environment.
+    condition: and(succeeded(), ne(variables['Build.Reason'], 'PullRequest'), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
+    variables:
+      - template: ../variables/${{ parameters.environment }}.yml
+    jobs:
+      - deployment: Deploy
+        displayName: ARM deploy + smoke test
+        pool:
+          vmImage: ubuntu-latest
+        environment: keycloak-${{ parameters.environment }}
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - checkout: self
+
+                - task: AzureResourceManagerTemplateDeployment@3
+                  displayName: Validate ARM template
+                  inputs:
+                    deploymentScope: Resource Group
+                    azureResourceManagerConnection: $(azureServiceConnection)
+                    subscriptionId: $(subscriptionId)
+                    action: Create Or Update Resource Group
+                    resourceGroupName: $(resourceGroupName)
+                    location: $(location)
+                    templateLocation: Linked artifact
+                    csmFile: $(armDir)/appservice.json
+                    csmParametersFile: $(armDir)/${{ parameters.environment }}/appservice.parameters.json
+                    overrideParameters: -imageTag $(imageTag)
+                    deploymentMode: Validation
+
+                - task: AzureResourceManagerTemplateDeployment@3
+                  displayName: Deploy ARM template
+                  inputs:
+                    deploymentScope: Resource Group
+                    azureResourceManagerConnection: $(azureServiceConnection)
+                    subscriptionId: $(subscriptionId)
+                    action: Create Or Update Resource Group
+                    resourceGroupName: $(resourceGroupName)
+                    location: $(location)
+                    templateLocation: Linked artifact
+                    csmFile: $(armDir)/appservice.json
+                    csmParametersFile: $(armDir)/${{ parameters.environment }}/appservice.parameters.json
+                    overrideParameters: -imageTag $(imageTag)
+                    deploymentMode: Incremental
+                    deploymentName: keycloak-appservice-$(Build.BuildId)
+                    deploymentOutputs: armOutputs
+
+                - task: AzureCLI@2
+                  displayName: Restart app to pull new image
+                  inputs:
+                    azureSubscription: $(azureServiceConnection)
+                    scriptType: bash
+                    scriptLocation: inlineScript
+                    inlineScript: |
+                      set -e
+                      site=$(echo "$ARM_OUTPUTS" | jq -r '.siteName.value')
+                      az webapp restart --name "$site" --resource-group "$(resourceGroupName)"
+                  env:
+                    ARM_OUTPUTS: $(armOutputs)
+
+                - script: |
+                    set -e
+                    host=$(echo "$ARM_OUTPUTS" | jq -r '.defaultHostName.value')
+                    url="https://${host}/realms/master"
+                    echo "Smoke test: $url"
+                    # Keycloak's first start (schema creation) can take several minutes.
+                    for i in $(seq 1 30); do
+                      code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "$url" || true)
+                      echo "Attempt $i: HTTP $code"
+                      if [ "$code" = "200" ]; then echo "Keycloak is up"; exit 0; fi
+                      sleep 20
+                    done
+                    echo "##vso[task.logissue type=error]Keycloak did not return 200 from $url"
+                    exit 1
+                  displayName: Smoke test /realms/master
+                  env:
+                    ARM_OUTPUTS: $(armOutputs)

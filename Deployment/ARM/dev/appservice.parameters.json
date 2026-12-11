@@ -1,0 +1,70 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "environment": {
+      "value": "dev"
+    },
+    "appName": {
+      "value": "keycloak"
+    },
+    "appServicePlanSku": {
+      "value": {
+        "name": "B1",
+        "tier": "Basic",
+        "capacity": 1
+      }
+    },
+    "alwaysOn": {
+      "value": true
+    },
+    "containerRegistryName": {
+      "value": "acrkeycloakshared"
+    },
+    "containerRegistryResourceGroup": {
+      "value": "rg-kcappl-shared"
+    },
+    "imageRepository": {
+      "value": "keycloak"
+    },
+    "imageTag": {
+      "value": "latest"
+    },
+    "keyVaultName": {
+      "value": "kv-keycloak-dev"
+    },
+    "keyVaultResourceGroup": {
+      "value": "rg-kcappl-dev"
+    },
+    "dbUrl": {
+      "value": "jdbc:postgresql://<pg-server-dev>.postgres.database.azure.com:5432/keycloak?sslmode=require"
+    },
+    "dbUsername": {
+      "value": "pgadmin"
+    },
+    "dbPasswordSecretName": {
+      "value": "kc-db-password"
+    },
+    "kcAdminUsername": {
+      "value": "admin"
+    },
+    "kcAdminPasswordSecretName": {
+      "value": "kc-admin-password"
+    },
+    "kcHostname": {
+      "value": ""
+    },
+    "kcLogLevel": {
+      "value": "debug"
+    },
+    "logRetentionDays": {
+      "value": 30
+    },
+    "tags": {
+      "value": {
+        "costCenter": "iam",
+        "owner": "platform-team"
+      }
+    }
+  }
+}

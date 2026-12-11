@@ -1,0 +1,9 @@
+variables:
+  armDir: $(Build.SourcesDirectory)/Deployment/arm
+  dockerfilePath: $(Build.SourcesDirectory)/Deployment/Container/keycloak.Dockerfile
+  dockerBuildContext: $(Build.SourcesDirectory)/Deployment/Container
+  imageRepository: keycloak
+  # One image per run, promoted unchanged through every environment.
+  imageTag: $(Build.BuildId)
+  # Docker Registry service connection for the shared ACR (acrkeycloakshared).
+  acrServiceConnection: sc-acr-keycloak

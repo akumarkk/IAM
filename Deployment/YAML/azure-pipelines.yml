@@ -1,0 +1,85 @@
+# Keycloak on Azure App Service: build the container image once, then promote
+# the same image tag through dev -> test -> qa -> prod using the ARM template in
+# Deployment/arm and the per-environment parameter files.
+#
+# Approvals/checks: configure them on the Azure DevOps environments
+# keycloak-dev, keycloak-test, keycloak-qa and keycloak-prod.
+
+trigger:
+  branches:
+    include: [ main ]
+  paths:
+    include: [ Deployment/* ]
+
+pr:
+  branches:
+    include: [ main ]
+  paths:
+    include: [ Deployment/* ]
+
+variables:
+  - template: variables/common.yml
+
+stages:
+  # ---------------------------------------------------------------- Build
+  - stage: Build
+    displayName: Build Keycloak image
+    jobs:
+      - job: Build
+        pool:
+          vmImage: ubuntu-latest
+        steps:
+          - checkout: self
+
+          - script: |
+              set -e
+              for f in $(armDir)/appservice.json $(armDir)/*/appservice.parameters.json; do
+                echo "Checking $f"; jq empty "$f"
+              done
+            displayName: Lint ARM JSON
+
+          # PRs: build only, to prove the Dockerfile still builds.
+          - task: Docker@2
+            displayName: Build image (PR)
+            condition: eq(variables['Build.Reason'], 'PullRequest')
+            inputs:
+              command: build
+              repository: $(imageRepository)
+              Dockerfile: $(dockerfilePath)
+              buildContext: $(dockerBuildContext)
+              tags: $(imageTag)
+
+          # main: build and push to the shared ACR.
+          - task: Docker@2
+            displayName: Build and push image
+            condition: ne(variables['Build.Reason'], 'PullRequest')
+            inputs:
+              command: buildAndPush
+              containerRegistry: $(acrServiceConnection)
+              repository: $(imageRepository)
+              Dockerfile: $(dockerfilePath)
+              buildContext: $(dockerBuildContext)
+              tags: |
+                $(imageTag)
+                latest
+
+  # --------------------------------------------------------------- Deploy
+  - template: templates/deploy-stage.yml
+    parameters:
+      environment: dev
+      dependsOn: Build
+
+  - template: templates/deploy-stage.yml
+    parameters:
+      environment: test
+      dependsOn: Deploy_dev
+
+  - template: templates/deploy-stage.yml
+    parameters:
+      environment: qa
+      dependsOn: Deploy_test
+
+  - template: templates/deploy-stage.yml
+    parameters:
+      environment: prod
+      dependsOn: Deploy_qa
