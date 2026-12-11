@@ -225,7 +225,7 @@
           "http20Enabled": true,
           "minTlsVersion": "1.2",
           "ftpsState": "Disabled",
-          "healthCheckPath": "/realms/master",
+          "healthCheckPath": "/health/ready",
           "appSettings": [
             {
               "name": "WEBSITES_PORT",
@@ -262,6 +262,10 @@
             {
               "name": "KC_PROXY_HEADERS",
               "value": "xforwarded"
+            },
+            {
+              "name": "KC_LEGACY_OBSERVABILITY_INTERFACE",
+              "value": "true"
             },
             {
               "name": "KC_LOG_LEVEL",
