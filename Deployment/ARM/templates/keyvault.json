@@ -7,7 +7,12 @@
   "parameters": {
     "environment": {
       "type": "string",
-      "allowedValues": [ "dev", "test", "qa", "prod" ]
+      "allowedValues": [
+        "dev",
+        "test",
+        "qa",
+        "prod"
+      ]
     },
     "keyVaultName": {
       "type": "string",
@@ -27,7 +32,9 @@
     "enablePurgeProtection": {
       "type": "bool",
       "defaultValue": true,
-      "metadata": { "description": "Cannot be turned off once enabled." }
+      "metadata": {
+        "description": "Cannot be turned off once enabled."
+      }
     },
     "dbPasswordSecretName": {
       "type": "string",
@@ -36,7 +43,20 @@
     "dbPassword": {
       "type": "securestring",
       "defaultValue": "",
-      "metadata": { "description": "Optional. Leave empty to keep the existing secret." }
+      "metadata": {
+        "description": "Optional. Leave empty to keep the existing secret."
+      }
+    },
+    "dbUrlSecretName": {
+      "type": "string",
+      "defaultValue": "kc-db-url"
+    },
+    "dbUrl": {
+      "type": "securestring",
+      "defaultValue": "",
+      "metadata": {
+        "description": "Optional JDBC URL. Leave empty to keep the existing secret."
+      }
     },
     "kcAdminPasswordSecretName": {
       "type": "string",
@@ -45,7 +65,9 @@
     "kcAdminPassword": {
       "type": "securestring",
       "defaultValue": "",
-      "metadata": { "description": "Optional. Leave empty to keep the existing secret." }
+      "metadata": {
+        "description": "Optional. Leave empty to keep the existing secret."
+      }
     },
     "tags": {
       "type": "object",
@@ -64,7 +86,10 @@
       "tags": "[variables('allTags')]",
       "properties": {
         "tenantId": "[subscription().tenantId]",
-        "sku": { "family": "A", "name": "standard" },
+        "sku": {
+          "family": "A",
+          "name": "standard"
+        },
         "enableRbacAuthorization": true,
         "enableSoftDelete": true,
         "softDeleteRetentionInDays": "[parameters('softDeleteRetentionInDays')]",
@@ -86,6 +111,19 @@
       ],
       "properties": {
         "value": "[parameters('dbPassword')]",
+        "contentType": "text/plain"
+      }
+    },
+    {
+      "condition": "[not(empty(parameters('dbUrl')))]",
+      "type": "Microsoft.KeyVault/vaults/secrets",
+      "apiVersion": "2023-07-01",
+      "name": "[format('{0}/{1}', parameters('keyVaultName'), parameters('dbUrlSecretName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.KeyVault/vaults', parameters('keyVaultName'))]"
+      ],
+      "properties": {
+        "value": "[parameters('dbUrl')]",
         "contentType": "text/plain"
       }
     },

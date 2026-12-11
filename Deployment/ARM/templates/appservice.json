@@ -79,10 +79,11 @@
       "type": "string",
       "defaultValue": "[resourceGroup().name]"
     },
-    "dbUrl": {
+    "dbUrlSecretName": {
       "type": "string",
+      "defaultValue": "kc-db-url",
       "metadata": {
-        "description": "JDBC URL, e.g. jdbc:postgresql://<server>.postgres.database.azure.com:5432/keycloak?sslmode=require"
+        "description": "Key Vault secret holding the JDBC URL, e.g. jdbc:postgresql://<server>:5432/keycloak?sslmode=require"
       }
     },
     "dbUsername": {
@@ -231,7 +232,7 @@
             },
             {
               "name": "KC_DB_URL",
-              "value": "[parameters('dbUrl')]"
+              "value": "[format(variables('kvRefFormat'), parameters('keyVaultName'), parameters('dbUrlSecretName'))]"
             },
             {
               "name": "KC_DB_USERNAME",
