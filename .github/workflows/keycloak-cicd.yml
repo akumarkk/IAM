@@ -1,10 +1,13 @@
 # Keycloak on Azure App Service.
 # Build the image once, then promote the same tag dev -> test -> qa -> prod.
 #
-# Azure login is OIDC (no client secrets). Each GitHub environment
-# (shared, dev, test, qa, prod) needs variables AZURE_CLIENT_ID,
-# AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID; "shared" also needs ACR_NAME.
-# Add required reviewers on the qa and prod environments in GitHub.
+# Azure login is OIDC (no client secrets) via the GitHub environment "dev"
+# (federated subject repo:akumarkk/IAM:environment:dev), which holds
+# AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID and optionally ACR_NAME.
+#
+# test/qa/prod are switched off until their GitHub environments and federated
+# credentials exist. To turn them on, set the repository variable
+# ENABLE_PROMOTION=true, and add required reviewers on qa and prod.
 
 name: keycloak-cicd
 
@@ -54,7 +57,7 @@ jobs:
     needs: validate
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    environment: shared
+    environment: dev
     permissions:
       contents: read
       id-token: write
@@ -74,7 +77,7 @@ jobs:
 
       - name: Build and push to ACR
         env:
-          ACR_NAME: ${{ vars.ACR_NAME }}
+          ACR_NAME: ${{ vars.ACR_NAME || 'acrkeycloakshared' }}
           TAG: ${{ steps.tag.outputs.tag }}
         run: |
           set -e
@@ -91,26 +94,29 @@ jobs:
       environment: dev
       image-tag: ${{ needs.publish.outputs.image-tag }}
 
-  deploy-test:
-    needs: [ publish, deploy-dev ]
-    permissions: { contents: read, id-token: write }
-    uses: ./.github/workflows/deploy-appservice.yml
-    with:
-      environment: test
-      image-tag: ${{ needs.publish.outputs.image-tag }}
+  # deploy-test:
+  #   needs: [ publish, deploy-dev ]
+  #   if: vars.ENABLE_PROMOTION == 'true'
+  #   permissions: { contents: read, id-token: write }
+  #   uses: ./.github/workflows/deploy-appservice.yml
+  #   with:
+  #     environment: test
+  #     image-tag: ${{ needs.publish.outputs.image-tag }}
 
-  deploy-qa:
-    needs: [ publish, deploy-test ]
-    permissions: { contents: read, id-token: write }
-    uses: ./.github/workflows/deploy-appservice.yml
-    with:
-      environment: qa
-      image-tag: ${{ needs.publish.outputs.image-tag }}
+  # deploy-qa:
+  #   needs: [ publish, deploy-test ]
+  #   if: vars.ENABLE_PROMOTION == 'true'
+  #   permissions: { contents: read, id-token: write }
+  #   uses: ./.github/workflows/deploy-appservice.yml
+  #   with:
+  #     environment: qa
+  #     image-tag: ${{ needs.publish.outputs.image-tag }}
 
-  deploy-prod:
-    needs: [ publish, deploy-qa ]
-    permissions: { contents: read, id-token: write }
-    uses: ./.github/workflows/deploy-appservice.yml
-    with:
-      environment: prod
-      image-tag: ${{ needs.publish.outputs.image-tag }}
+  # deploy-prod:
+  #   needs: [ publish, deploy-qa ]
+  #   if: vars.ENABLE_PROMOTION == 'true'
+  #   permissions: { contents: read, id-token: write }
+  #   uses: ./.github/workflows/deploy-appservice.yml
+  #   with:
+  #     environment: prod
+  #     image-tag: ${{ needs.publish.outputs.image-tag }}
