@@ -32,7 +32,7 @@ jobs:
       ENVIRONMENT: ${{ inputs.environment }}
       IMAGE_TAG: ${{ inputs.image-tag }}
       RESOURCE_GROUP: rg-kcappl-${{ inputs.environment }}
-      TEMPLATE: Deployment/ARM/appservice.json
+      TEMPLATE: Deployment/ARM/templates/appservice.json
     steps:
       - uses: actions/checkout@v4
 
