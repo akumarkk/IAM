@@ -69,10 +69,13 @@
         "description": "Image tag. The pipeline overrides this with the build id."
       }
     },
-    "keyVaultName": {
+    "keyVaultBaseName": {
       "type": "string",
+      "defaultValue": "kcappl",
+      "minLength": 3,
+      "maxLength": 16,
       "metadata": {
-        "description": "Key Vault (RBAC permission model) holding the DB and admin passwords."
+        "description": "Key Vault name is kv-<environment>-<keyVaultBaseName>. Must be globally unique."
       }
     },
     "keyVaultResourceGroup": {
@@ -130,6 +133,7 @@
     }
   },
   "variables": {
+    "keyVaultName": "[format('kv-{0}-{1}', parameters('environment'), parameters('keyVaultBaseName'))]",
     "planName": "[format('asp-{0}-{1}', parameters('appName'), parameters('environment'))]",
     "siteName": "[format('app-{0}-{1}', parameters('appName'), parameters('environment'))]",
     "workspaceName": "[format('log-{0}-{1}', parameters('appName'), parameters('environment'))]",
@@ -232,7 +236,7 @@
             },
             {
               "name": "KC_DB_URL",
-              "value": "[format(variables('kvRefFormat'), parameters('keyVaultName'), parameters('dbUrlSecretName'))]"
+              "value": "[format(variables('kvRefFormat'), variables('keyVaultName'), parameters('dbUrlSecretName'))]"
             },
             {
               "name": "KC_DB_USERNAME",
@@ -240,7 +244,7 @@
             },
             {
               "name": "KC_DB_PASSWORD",
-              "value": "[format(variables('kvRefFormat'), parameters('keyVaultName'), parameters('dbPasswordSecretName'))]"
+              "value": "[format(variables('kvRefFormat'), variables('keyVaultName'), parameters('dbPasswordSecretName'))]"
             },
             {
               "name": "KC_HOSTNAME",
@@ -260,7 +264,7 @@
             },
             {
               "name": "KC_BOOTSTRAP_ADMIN_PASSWORD",
-              "value": "[format(variables('kvRefFormat'), parameters('keyVaultName'), parameters('kcAdminPasswordSecretName'))]"
+              "value": "[format(variables('kvRefFormat'), variables('keyVaultName'), parameters('kcAdminPasswordSecretName'))]"
             }
           ]
         }
@@ -372,7 +376,7 @@
         },
         "parameters": {
           "keyVaultName": {
-            "value": "[parameters('keyVaultName')]"
+            "value": "[variables('keyVaultName')]"
           },
           "principalId": {
             "value": "[reference(variables('identityId'), '2023-01-31').principalId]"

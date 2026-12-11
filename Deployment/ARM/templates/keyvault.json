@@ -14,10 +14,14 @@
         "prod"
       ]
     },
-    "keyVaultName": {
+    "keyVaultBaseName": {
       "type": "string",
+      "defaultValue": "kcappl",
       "minLength": 3,
-      "maxLength": 24
+      "maxLength": 16,
+      "metadata": {
+        "description": "Key Vault name is kv-<environment>-<keyVaultBaseName>. Must be globally unique."
+      }
     },
     "location": {
       "type": "string",
@@ -75,13 +79,14 @@
     }
   },
   "variables": {
+    "keyVaultName": "[format('kv-{0}-{1}', parameters('environment'), parameters('keyVaultBaseName'))]",
     "allTags": "[union(parameters('tags'), createObject('environment', parameters('environment'), 'workload', 'keycloak'))]"
   },
   "resources": [
     {
       "type": "Microsoft.KeyVault/vaults",
       "apiVersion": "2023-07-01",
-      "name": "[parameters('keyVaultName')]",
+      "name": "[variables('keyVaultName')]",
       "location": "[parameters('location')]",
       "tags": "[variables('allTags')]",
       "properties": {
@@ -105,9 +110,9 @@
       "condition": "[not(empty(parameters('dbPassword')))]",
       "type": "Microsoft.KeyVault/vaults/secrets",
       "apiVersion": "2023-07-01",
-      "name": "[format('{0}/{1}', parameters('keyVaultName'), parameters('dbPasswordSecretName'))]",
+      "name": "[format('{0}/{1}', variables('keyVaultName'), parameters('dbPasswordSecretName'))]",
       "dependsOn": [
-        "[resourceId('Microsoft.KeyVault/vaults', parameters('keyVaultName'))]"
+        "[resourceId('Microsoft.KeyVault/vaults', variables('keyVaultName'))]"
       ],
       "properties": {
         "value": "[parameters('dbPassword')]",
@@ -118,9 +123,9 @@
       "condition": "[not(empty(parameters('dbUrl')))]",
       "type": "Microsoft.KeyVault/vaults/secrets",
       "apiVersion": "2023-07-01",
-      "name": "[format('{0}/{1}', parameters('keyVaultName'), parameters('dbUrlSecretName'))]",
+      "name": "[format('{0}/{1}', variables('keyVaultName'), parameters('dbUrlSecretName'))]",
       "dependsOn": [
-        "[resourceId('Microsoft.KeyVault/vaults', parameters('keyVaultName'))]"
+        "[resourceId('Microsoft.KeyVault/vaults', variables('keyVaultName'))]"
       ],
       "properties": {
         "value": "[parameters('dbUrl')]",
@@ -131,9 +136,9 @@
       "condition": "[not(empty(parameters('kcAdminPassword')))]",
       "type": "Microsoft.KeyVault/vaults/secrets",
       "apiVersion": "2023-07-01",
-      "name": "[format('{0}/{1}', parameters('keyVaultName'), parameters('kcAdminPasswordSecretName'))]",
+      "name": "[format('{0}/{1}', variables('keyVaultName'), parameters('kcAdminPasswordSecretName'))]",
       "dependsOn": [
-        "[resourceId('Microsoft.KeyVault/vaults', parameters('keyVaultName'))]"
+        "[resourceId('Microsoft.KeyVault/vaults', variables('keyVaultName'))]"
       ],
       "properties": {
         "value": "[parameters('kcAdminPassword')]",
@@ -144,11 +149,11 @@
   "outputs": {
     "keyVaultName": {
       "type": "string",
-      "value": "[parameters('keyVaultName')]"
+      "value": "[variables('keyVaultName')]"
     },
     "keyVaultUri": {
       "type": "string",
-      "value": "[reference(resourceId('Microsoft.KeyVault/vaults', parameters('keyVaultName')), '2023-07-01').vaultUri]"
+      "value": "[reference(resourceId('Microsoft.KeyVault/vaults', variables('keyVaultName')), '2023-07-01').vaultUri]"
     }
   }
 }
