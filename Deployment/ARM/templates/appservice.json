@@ -26,6 +26,15 @@
         "description": "Workload name used to build resource names."
       }
     },
+    "siteBaseName": {
+      "type": "string",
+      "defaultValue": "kcappl",
+      "minLength": 3,
+      "maxLength": 40,
+      "metadata": {
+        "description": "Web app name is app-<environment>-<siteBaseName> (<name>.azurewebsites.net). Must be globally unique."
+      }
+    },
     "location": {
       "type": "string",
       "defaultValue": "[resourceGroup().location]"
@@ -135,7 +144,7 @@
   "variables": {
     "keyVaultName": "[format('kv-{0}-{1}', parameters('environment'), parameters('keyVaultBaseName'))]",
     "planName": "[format('asp-{0}-{1}', parameters('appName'), parameters('environment'))]",
-    "siteName": "[format('app-{0}-{1}', parameters('appName'), parameters('environment'))]",
+    "siteName": "[format('app-{0}-{1}', parameters('environment'), parameters('siteBaseName'))]",
     "workspaceName": "[format('log-{0}-{1}', parameters('appName'), parameters('environment'))]",
     "identityName": "[format('id-{0}-{1}', parameters('appName'), parameters('environment'))]",
     "identityId": "[resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', variables('identityName'))]",
