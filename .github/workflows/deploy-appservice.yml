@@ -1,4 +1,4 @@
-# Reusable: deploy Deployment/arm/appservice.json to rg-kcappl-<env> and smoke-test it.
+# Reusable: deploy Deployment/ARM/appservice.json to rg-kcappl-<env> and smoke-test it.
 # Reads AZURE_CLIENT_ID / AZURE_TENANT_ID / AZURE_SUBSCRIPTION_ID from the
 # GitHub environment of the same name.
 
@@ -32,7 +32,7 @@ jobs:
       ENVIRONMENT: ${{ inputs.environment }}
       IMAGE_TAG: ${{ inputs.image-tag }}
       RESOURCE_GROUP: rg-kcappl-${{ inputs.environment }}
-      TEMPLATE: Deployment/arm/appservice.json
+      TEMPLATE: Deployment/ARM/appservice.json
     steps:
       - uses: actions/checkout@v4
 
@@ -47,7 +47,7 @@ jobs:
           az deployment group validate \
             --resource-group "$RESOURCE_GROUP" \
             --template-file "$TEMPLATE" \
-            --parameters "@Deployment/arm/$ENVIRONMENT/appservice.parameters.json" imageTag="$IMAGE_TAG" \
+            --parameters "@Deployment/ARM/$ENVIRONMENT/appservice.parameters.json" imageTag="$IMAGE_TAG" \
             --output none
 
       - name: What-if
@@ -55,7 +55,7 @@ jobs:
           az deployment group what-if \
             --resource-group "$RESOURCE_GROUP" \
             --template-file "$TEMPLATE" \
-            --parameters "@Deployment/arm/$ENVIRONMENT/appservice.parameters.json" imageTag="$IMAGE_TAG"
+            --parameters "@Deployment/ARM/$ENVIRONMENT/appservice.parameters.json" imageTag="$IMAGE_TAG"
 
       - name: Deploy template
         id: deploy
@@ -65,7 +65,7 @@ jobs:
             --resource-group "$RESOURCE_GROUP" \
             --name "keycloak-appservice-$GITHUB_RUN_ID" \
             --template-file "$TEMPLATE" \
-            --parameters "@Deployment/arm/$ENVIRONMENT/appservice.parameters.json" imageTag="$IMAGE_TAG" \
+            --parameters "@Deployment/ARM/$ENVIRONMENT/appservice.parameters.json" imageTag="$IMAGE_TAG" \
             --query properties.outputs --output json)
           site=$(jq -r '.siteName.value' <<<"$outputs")
           host=$(jq -r '.defaultHostName.value' <<<"$outputs")

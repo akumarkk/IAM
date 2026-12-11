@@ -1,9 +1,9 @@
 # Keycloak on Azure App Service.
 # Build the image once, then promote the same tag dev -> test -> qa -> prod.
 #
-# Azure login is OIDC with user-assigned managed identities (no client secrets).
-# Run Deployment/scripts/setup-azure-oidc.ps1 once to create them and the
-# GitHub environments: shared, dev, test, qa, prod.
+# Azure login is OIDC (no client secrets). Each GitHub environment
+# (shared, dev, test, qa, prod) needs variables AZURE_CLIENT_ID,
+# AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID; "shared" also needs ACR_NAME.
 # Add required reviewers on the qa and prod environments in GitHub.
 
 name: keycloak-cicd
@@ -41,7 +41,7 @@ jobs:
       - name: Lint ARM JSON
         run: |
           set -e
-          for f in Deployment/arm/appservice.json Deployment/arm/*/appservice.parameters.json; do
+          for f in Deployment/ARM/appservice.json Deployment/ARM/*/appservice.parameters.json; do
             echo "Checking $f"; jq empty "$f"
           done
 
