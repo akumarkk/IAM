@@ -1,4 +1,4 @@
-# Reusable: deploy Deployment/ARM/appservice.json to rg-kcappl-<env> and smoke-test it.
+# Reusable: deploy Deployment/ARM/templates/appservice.json to rg-kcappl-<env> and smoke-test it.
 # Reads AZURE_CLIENT_ID / AZURE_TENANT_ID / AZURE_SUBSCRIPTION_ID from the
 # GitHub environment of the same name.
 

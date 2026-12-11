@@ -3,7 +3,11 @@
 #
 # Azure login is OIDC (no client secrets) via the GitHub environment "dev"
 # (federated subject repo:akumarkk/IAM:environment:dev), which holds
-# AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID and optionally ACR_NAME.
+# AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID and optionally
+# AZURE_LOCATION (default eastus, used only when creating resource groups).
+#
+# The shared registry (Deployment/ARM/shared/acr.parameters.json) is created in
+# rg-kcappl-shared on first run; later runs leave it as is.
 #
 # test/qa/prod are switched off until their GitHub environments and federated
 # credentials exist. To turn them on, set the repository variable
@@ -44,7 +48,7 @@ jobs:
       - name: Lint ARM JSON
         run: |
           set -e
-          for f in Deployment/ARM/appservice.json Deployment/ARM/*/appservice.parameters.json; do
+          for f in Deployment/ARM/templates/*.json Deployment/ARM/*/*.parameters.json; do
             echo "Checking $f"; jq empty "$f"
           done
 
@@ -52,10 +56,56 @@ jobs:
         if: github.event_name == 'pull_request'
         run: docker build -f "$DOCKERFILE" -t "$IMAGE_REPOSITORY:pr" "$BUILD_CONTEXT"
 
-  publish:
-    name: Build and push image
+  shared-infra:
+    name: Shared infra (registry)
     needs: validate
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: dev
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      RESOURCE_GROUP: rg-kcappl-shared
+      LOCATION: ${{ vars.AZURE_LOCATION || 'eastus' }}
+    outputs:
+      registry-name: ${{ steps.acr.outputs.registry-name }}
+      login-server: ${{ steps.acr.outputs.login-server }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Create resource group if missing
+        run: |
+          if [ "$(az group exists --name "$RESOURCE_GROUP")" = "true" ]; then
+            echo "$RESOURCE_GROUP exists"
+          else
+            az group create --name "$RESOURCE_GROUP" --location "$LOCATION" --output none
+            echo "Created $RESOURCE_GROUP in $LOCATION"
+          fi
+
+      # Idempotent: creates the registry if missing, otherwise only reconciles its settings.
+      - name: Deploy registry
+        id: acr
+        run: |
+          set -e
+          outputs=$(az deployment group create \
+            --resource-group "$RESOURCE_GROUP" \
+            --name "keycloak-acr-$GITHUB_RUN_ID" \
+            --template-file Deployment/ARM/templates/acr.json \
+            --parameters @Deployment/ARM/shared/acr.parameters.json \
+            --query properties.outputs --output json)
+          echo "registry-name=$(jq -r '.registryName.value' <<<"$outputs")" >> "$GITHUB_OUTPUT"
+          echo "login-server=$(jq -r '.loginServer.value' <<<"$outputs")" >> "$GITHUB_OUTPUT"
+
+  publish:
+    name: Build and push image
+    needs: shared-infra
     runs-on: ubuntu-latest
     environment: dev
     permissions:
@@ -77,12 +127,13 @@ jobs:
 
       - name: Build and push to ACR
         env:
-          ACR_NAME: ${{ vars.ACR_NAME || 'acrkeycloakshared' }}
+          ACR_NAME: ${{ needs.shared-infra.outputs.registry-name }}
+          LOGIN_SERVER: ${{ needs.shared-infra.outputs.login-server }}
           TAG: ${{ steps.tag.outputs.tag }}
         run: |
           set -e
           az acr login --name "$ACR_NAME"
-          image="$ACR_NAME.azurecr.io/$IMAGE_REPOSITORY"
+          image="$LOGIN_SERVER/$IMAGE_REPOSITORY"
           docker build -f "$DOCKERFILE" -t "$image:$TAG" -t "$image:latest" "$BUILD_CONTEXT"
           docker push --all-tags "$image"
 
