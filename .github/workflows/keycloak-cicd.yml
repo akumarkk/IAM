@@ -1,0 +1,116 @@
+# Keycloak on Azure App Service.
+# Build the image once, then promote the same tag dev -> test -> qa -> prod.
+#
+# Azure login is OIDC with user-assigned managed identities (no client secrets).
+# Run Deployment/scripts/setup-azure-oidc.ps1 once to create them and the
+# GitHub environments: shared, dev, test, qa, prod.
+# Add required reviewers on the qa and prod environments in GitHub.
+
+name: keycloak-cicd
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - Deployment/**
+      - .github/workflows/keycloak-cicd.yml
+      - .github/workflows/deploy-appservice.yml
+  pull_request:
+    branches: [ main ]
+    paths:
+      - Deployment/**
+      - .github/workflows/keycloak-cicd.yml
+      - .github/workflows/deploy-appservice.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  IMAGE_REPOSITORY: keycloak
+  DOCKERFILE: Deployment/Container/keycloak.Dockerfile
+  BUILD_CONTEXT: Deployment/Container
+
+jobs:
+  validate:
+    name: Validate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Lint ARM JSON
+        run: |
+          set -e
+          for f in Deployment/arm/appservice.json Deployment/arm/*/appservice.parameters.json; do
+            echo "Checking $f"; jq empty "$f"
+          done
+
+      - name: Build image (PR, no push)
+        if: github.event_name == 'pull_request'
+        run: docker build -f "$DOCKERFILE" -t "$IMAGE_REPOSITORY:pr" "$BUILD_CONTEXT"
+
+  publish:
+    name: Build and push image
+    needs: validate
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: shared
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      image-tag: ${{ steps.tag.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - id: tag
+        run: echo "tag=${GITHUB_SHA::12}" >> "$GITHUB_OUTPUT"
+
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Build and push to ACR
+        env:
+          ACR_NAME: ${{ vars.ACR_NAME }}
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          set -e
+          az acr login --name "$ACR_NAME"
+          image="$ACR_NAME.azurecr.io/$IMAGE_REPOSITORY"
+          docker build -f "$DOCKERFILE" -t "$image:$TAG" -t "$image:latest" "$BUILD_CONTEXT"
+          docker push --all-tags "$image"
+
+  deploy-dev:
+    needs: publish
+    permissions: { contents: read, id-token: write }
+    uses: ./.github/workflows/deploy-appservice.yml
+    with:
+      environment: dev
+      image-tag: ${{ needs.publish.outputs.image-tag }}
+
+  deploy-test:
+    needs: [ publish, deploy-dev ]
+    permissions: { contents: read, id-token: write }
+    uses: ./.github/workflows/deploy-appservice.yml
+    with:
+      environment: test
+      image-tag: ${{ needs.publish.outputs.image-tag }}
+
+  deploy-qa:
+    needs: [ publish, deploy-test ]
+    permissions: { contents: read, id-token: write }
+    uses: ./.github/workflows/deploy-appservice.yml
+    with:
+      environment: qa
+      image-tag: ${{ needs.publish.outputs.image-tag }}
+
+  deploy-prod:
+    needs: [ publish, deploy-qa ]
+    permissions: { contents: read, id-token: write }
+    uses: ./.github/workflows/deploy-appservice.yml
+    with:
+      environment: prod
+      image-tag: ${{ needs.publish.outputs.image-tag }}
